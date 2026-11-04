@@ -136,7 +136,7 @@ const Dashboard = () => {
                 gap: 'var(--space-4)'
             }}>
                 <MetricCard title="Total Inventory" value={totalProducts} icon={Package} color="blue" subtext="Items in stock" onClick={() => navigate('/inventory')} />
-                <MetricCard title="Low Stock Alert" value={lowStockItems.length} icon={AlertTriangle} color="orange" isAlert={lowStockItems.length > 0} subtext="Items need attention" onClick={() => navigate('/inventory')} />
+                <MetricCard title="Low Stock Alert" value={lowStockItems.length} icon={AlertTriangle} color="orange" isAlert={lowStockItems.length > 0} subtext="Items need attention" onClick={() => navigate('/inventory?filter=low-stock')} />
                 <MetricCard title="Today's Sales" value={`₵${todaysSales.toFixed(2)}`} icon={DollarSign} color="green" subtext="Revenue recorded today" onClick={() => navigate('/sales')} />
                 <MetricCard title="Fastest Moving" value={fastestProduct?.name || 'N/A'} icon={TrendingUp} color="green" subtext={fastestMovingId ? `${productSalesMap[fastestMovingId]} units sold` : 'No sales yet'} onClick={() => navigate('/sales')} />
                 <MetricCard title="Least Moving" value={leastProduct?.name || 'N/A'} icon={Activity} color="orange" subtext={leastMovingId ? `${productSalesMap[leastMovingId]} units sold` : 'No sales yet'} onClick={() => navigate('/sales')} />

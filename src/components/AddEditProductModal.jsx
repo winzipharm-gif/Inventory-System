@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { X } from 'lucide-react';
 
-const AddEditProductModal = ({ isOpen, onClose, product }) => {
+const AddEditProductModal = ({ isOpen, onClose, product, onStageSave }) => {
     const { addProduct, updateProduct, categories, units } = useInventory();
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
@@ -52,7 +52,6 @@ const AddEditProductModal = ({ isOpen, onClose, product }) => {
         setIsSubmitting(true);
         setErrorMsg('');
 
-        let res;
         const payload = {
             ...formData,
             stock: Number(formData.stock),
@@ -62,6 +61,15 @@ const AddEditProductModal = ({ isOpen, onClose, product }) => {
             price: Number(formData.price)
         };
 
+        // If onStageSave is provided, stage the change instead of saving directly
+        if (onStageSave) {
+            onStageSave(payload, !!product, product);
+            setIsSubmitting(false);
+            return;
+        }
+
+        // Legacy direct-save path (fallback)
+        let res;
         if (product) {
             res = await updateProduct(product.id, payload);
         } else {
@@ -276,10 +284,30 @@ const AddEditProductModal = ({ isOpen, onClose, product }) => {
                         </div>
                     </div>
 
+                    {/* Info note when staging */}
+                    {onStageSave && (
+                        <div style={{
+                            padding: 'var(--space-2) var(--space-3)',
+                            marginBottom: 'var(--space-3)',
+                            borderRadius: 'var(--radius-sm)',
+                            backgroundColor: 'rgba(59, 130, 246, 0.08)',
+                            border: '1px solid rgba(59, 130, 246, 0.2)',
+                            color: '#3b82f6',
+                            fontSize: 'var(--font-size-xs)',
+                            fontWeight: 500,
+                        }}>
+                            💡 This change will be staged. Click <strong>Commit</strong> on the inventory page to save all changes to the database.
+                        </div>
+                    )}
+
                     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 'var(--space-3)', marginTop: 'var(--space-6)', borderTop: '1px solid var(--color-border)', paddingTop: 'var(--space-4)' }}>
                         <button type="button" className="btn btn-outline" style={{ minHeight: '42px' }} onClick={onClose} disabled={isSubmitting}>Cancel</button>
                         <button type="submit" className="btn btn-primary" style={{ minHeight: '42px', fontWeight: 700 }} disabled={isSubmitting}>
-                            {isSubmitting ? 'Saving...' : (product ? 'Update Details' : 'Save Medicine')}
+                            {isSubmitting
+                                ? 'Saving...'
+                                : onStageSave
+                                    ? (product ? 'Stage Edit' : 'Stage Entry')
+                                    : (product ? 'Update Details' : 'Save Medicine')}
                         </button>
                     </div>
                 </form>
