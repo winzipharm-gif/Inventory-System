@@ -1,3 +1,4 @@
+import { useState, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './hooks/useAuth';
 import Layout from './components/Layout';
@@ -11,11 +12,34 @@ import Settings from './pages/Settings';
 import AuditTrail from './pages/AuditTrail';
 import Login from './pages/Login';
 
-const LoadingSpinner = () => (
-  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', backgroundColor: 'var(--color-bg-app)' }}>
-    <div className="animate-spin" style={{ width: '40px', height: '40px', border: '4px solid var(--color-primary)', borderTopColor: 'transparent', borderRadius: '50%' }}></div>
-  </div>
-);
+const LoadingSpinner = () => {
+  const [tookTooLong, setTookTooLong] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setTookTooLong(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100vh', backgroundColor: 'var(--color-bg-app)', gap: '1rem', padding: '1rem', textAlign: 'center' }}>
+      <div className="animate-spin" style={{ width: '40px', height: '40px', border: '4px solid var(--color-primary)', borderTopColor: 'transparent', borderRadius: '50%' }}></div>
+      {tookTooLong && (
+        <div style={{ maxWidth: '340px' }}>
+          <p style={{ fontSize: '0.85rem', color: 'var(--color-text-muted)', marginBottom: '0.75rem' }}>
+            Taking longer than usual to connect...
+          </p>
+          <button
+            className="btn btn-outline"
+            style={{ fontSize: '0.8rem', padding: '6px 14px' }}
+            onClick={() => window.location.reload()}
+          >
+            Refresh Page
+          </button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const ProtectedRoute = ({ children, adminOnly = false }) => {
   const { user, loading, isAdmin } = useAuth();

@@ -20,24 +20,30 @@ export const AuthProvider = ({ children }) => {
 
     const fetchProfile = useCallback(async (userId, initialFallbackUser = null) => {
         if (!userId) return null;
+        const fallback = getInitialProfileFromUser(initialFallbackUser) || { id: userId, role: 'user', full_name: 'User' };
         try {
-            const { data, error } = await supabase
+            // Guarantee profile fetch never hangs by racing with a 2.5s timeout
+            const profilePromise = supabase
                 .from('profiles')
                 .select('id, full_name, role')
                 .eq('id', userId)
                 .maybeSingle();
+
+            const timeoutPromise = new Promise((resolve) =>
+                setTimeout(() => resolve({ data: null, error: new Error('Profile fetch timeout') }), 2500)
+            );
+
+            const { data, error } = await Promise.race([profilePromise, timeoutPromise]);
 
             if (!error && data && data.role) {
                 if (isMounted.current) setProfile(data);
                 return data;
             }
 
-            const fallback = getInitialProfileFromUser(initialFallbackUser) || { id: userId, role: 'user', full_name: 'User' };
             if (isMounted.current) setProfile(prev => prev || fallback);
             return fallback;
         } catch (err) {
             console.error('Unexpected error in fetchProfile:', err);
-            const fallback = getInitialProfileFromUser(initialFallbackUser) || { id: userId, role: 'user', full_name: 'User' };
             if (isMounted.current) setProfile(prev => prev || fallback);
             return fallback;
         }
@@ -46,10 +52,28 @@ export const AuthProvider = ({ children }) => {
     useEffect(() => {
         isMounted.current = true;
 
+        // Hard safety timeout: under no circumstance should loading stay true for > 3.5s
+        const safetyTimer = setTimeout(() => {
+            if (isMounted.current) {
+                setLoading(prev => {
+                    if (prev) {
+                        console.warn('Auth loading safety timeout reached. Forcing loading to false.');
+                    }
+                    return false;
+                });
+            }
+        }, 3500);
+
         const initializeAuth = async () => {
             try {
-                const { data: { session } } = await supabase.auth.getSession();
-                const currentUser = session?.user ?? null;
+                // In some browsers (Edge, WebViews), getSession can hang if storage locks stall
+                const sessionPromise = supabase.auth.getSession();
+                const timeoutPromise = new Promise((resolve) =>
+                    setTimeout(() => resolve({ data: { session: null } }), 3000)
+                );
+
+                const { data } = await Promise.race([sessionPromise, timeoutPromise]);
+                const currentUser = data?.session?.user ?? null;
                 setUser(currentUser);
 
                 if (currentUser) {
@@ -62,6 +86,7 @@ export const AuthProvider = ({ children }) => {
             } catch (err) {
                 console.error('Auth: Initialization error:', err);
             } finally {
+                clearTimeout(safetyTimer);
                 if (isMounted.current) {
                     setLoading(false);
                 }
@@ -97,6 +122,7 @@ export const AuthProvider = ({ children }) => {
         });
 
         return () => {
+            clearTimeout(safetyTimer);
             isMounted.current = false;
             subscription.unsubscribe();
         };
@@ -114,13 +140,10 @@ export const AuthProvider = ({ children }) => {
     }, [fetchProfile]);
 
     const signOut = useCallback(async () => {
-        // Immediately clear state so the UI redirects right away
         signingOut.current = true;
         setUser(null);
         setProfile(null);
         try {
-            // scope: 'local' clears the session locally without a network call,
-            // so logout always works even with poor connectivity
             const { error } = await supabase.auth.signOut({ scope: 'local' });
             return { error };
         } catch (err) {
