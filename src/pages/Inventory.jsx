@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../hooks/useAuth';
 import { useSearchParams } from 'react-router-dom';
@@ -23,9 +23,12 @@ const Inventory = () => {
     const lowStockFilter = searchParams.get('filter') === 'low-stock';
 
     const clearLowStockFilter = useCallback(() => {
-        searchParams.delete('filter');
-        setSearchParams(searchParams, { replace: true });
-    }, [searchParams, setSearchParams]);
+        setSearchParams(prev => {
+            const next = new URLSearchParams(prev);
+            next.delete('filter');
+            return next;
+        }, { replace: true });
+    }, [setSearchParams]);
 
     // ─── Staging state for new entries and edits ───
     const [stagedNewEntries, setStagedNewEntries] = useState([]);   // Array of new products not yet committed
