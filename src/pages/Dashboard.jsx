@@ -2,7 +2,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useInventory } from '../context/InventoryContext';
-import { exportStaffSalesToExcel } from '../utils/excelUtils';
+import { exportStaffSalesToExcel, exportMonthlySalesToExcel } from '../utils/excelUtils';
 import {
     TrendingUp, AlertTriangle, Package, DollarSign, Activity,
     Users, ChevronDown, ChevronRight, Clock, ArrowLeft, Eye,
@@ -1322,11 +1322,32 @@ const MonthlySalesModal = ({ isOpen, onClose, monthLabel, monthlySales, inventor
                     padding: 'var(--space-3) var(--space-5)',
                     borderTop: '1px solid var(--color-border)',
                     display: 'flex',
-                    justifyContent: 'flex-end',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 'var(--space-3)',
                     backgroundColor: 'var(--color-bg-app)',
                     flexShrink: 0,
                 }}>
-                    <button className="btn btn-outline" onClick={onClose}>Close</button>
+                    <span className="text-muted" style={{ fontSize: 'var(--font-size-xs)' }}>
+                        Exports an MS Excel (.xlsx) file with By Item Summary & All Line Items sheets{q ? ' (filtered)' : ''}.
+                    </span>
+                    <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                        <button className="btn btn-outline" onClick={onClose}>Close</button>
+                        <button
+                            className="btn btn-primary"
+                            disabled={filteredGrouped.length === 0 && filteredEntries.length === 0}
+                            onClick={() => exportMonthlySalesToExcel({
+                                monthLabel,
+                                groupedItems: filteredGrouped,
+                                lineItems: filteredEntries,
+                                isFiltered: Boolean(q),
+                            })}
+                            style={{ fontWeight: 700 }}
+                        >
+                            <Download size={16} /> Download Excel (.xlsx)
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

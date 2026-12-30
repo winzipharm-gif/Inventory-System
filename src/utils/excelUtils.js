@@ -135,6 +135,101 @@ export const exportStaffSalesToExcel = ({ staffName = 'All_Staff', sales = [], p
 };
 
 /**
+ * Generates and downloads an Excel workbook (.xlsx) for Monthly Sales modal data.
+ * Includes two sheets: "By Item Summary" and "All Line Items".
+ */
+export const exportMonthlySalesToExcel = ({ monthLabel = 'Current Month', groupedItems = [], lineItems = [], isFiltered = false }) => {
+    const summaryRows = groupedItems.map((item, idx) => ({
+        '#': idx + 1,
+        'Medicine / Item': item.name || 'Unknown Item',
+        'Generic Name': item.genericName || '',
+        'Category': item.category || 'Uncategorized',
+        'Times Sold': Number(item.timesSold) || 0,
+        'Units Sold': Number(item.unitsSold) || 0,
+        'Unit': item.unit || 'pcs',
+        'Revenue (₵)': Number((Number(item.revenue) || 0).toFixed(2)),
+    }));
+
+    const summaryTotalUnits = summaryRows.reduce((sum, r) => sum + r['Units Sold'], 0);
+    const summaryTotalRevenue = summaryRows.reduce((sum, r) => sum + r['Revenue (₵)'], 0);
+
+    summaryRows.push({
+        '#': '',
+        'Medicine / Item': 'TOTAL',
+        'Generic Name': '',
+        'Category': isFiltered ? `${monthLabel} (Filtered)` : monthLabel,
+        'Times Sold': '',
+        'Units Sold': summaryTotalUnits,
+        'Unit': '',
+        'Revenue (₵)': Number(summaryTotalRevenue.toFixed(2)),
+    });
+
+    const entryRows = lineItems.map(row => {
+        const d = row.date instanceof Date ? row.date : (row.date ? new Date(row.date) : null);
+        const validDate = d && !Number.isNaN(d.getTime());
+        return {
+            'Sale #': row.saleId,
+            'Date': validDate ? d.toLocaleDateString('en-GB') : '',
+            'Time': validDate ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '',
+            'Staff Member': row.staffName || 'Unattributed',
+            'Customer': row.customer || 'Cash Customer',
+            'Medicine / Item': row.name || 'Unknown Item',
+            'Quantity': Number(row.quantity) || 0,
+            'Unit Price (₵)': Number((Number(row.price) || 0).toFixed(2)),
+            'Subtotal (₵)': Number((Number(row.subtotal) || 0).toFixed(2)),
+        };
+    });
+
+    const entryTotalUnits = entryRows.reduce((sum, r) => sum + r['Quantity'], 0);
+    const entryTotalRevenue = entryRows.reduce((sum, r) => sum + r['Subtotal (₵)'], 0);
+
+    entryRows.push({
+        'Sale #': '',
+        'Date': 'TOTAL',
+        'Time': '',
+        'Staff Member': '',
+        'Customer': '',
+        'Medicine / Item': isFiltered ? `${monthLabel} (Filtered)` : monthLabel,
+        'Quantity': entryTotalUnits,
+        'Unit Price (₵)': '',
+        'Subtotal (₵)': Number(entryTotalRevenue.toFixed(2)),
+    });
+
+    const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
+    summarySheet['!cols'] = [
+        { wch: 6 },
+        { wch: 30 },
+        { wch: 24 },
+        { wch: 18 },
+        { wch: 12 },
+        { wch: 12 },
+        { wch: 10 },
+        { wch: 15 },
+    ];
+
+    const entriesSheet = XLSX.utils.json_to_sheet(entryRows);
+    entriesSheet['!cols'] = [
+        { wch: 10 },
+        { wch: 13 },
+        { wch: 9 },
+        { wch: 20 },
+        { wch: 20 },
+        { wch: 30 },
+        { wch: 10 },
+        { wch: 15 },
+        { wch: 15 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, summarySheet, 'By Item Summary');
+    XLSX.utils.book_append_sheet(workbook, entriesSheet, 'All Line Items');
+
+    const safeMonth = String(monthLabel).replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Monthly';
+    const suffix = isFiltered ? '_Filtered' : '';
+    XLSX.writeFile(workbook, `Monthly_Sales_${safeMonth}${suffix}.xlsx`);
+};
+
+/**
  * Generates and downloads an empty Excel template for importing inventory.
  */
 export const downloadImportTemplate = () => {
