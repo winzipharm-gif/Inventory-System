@@ -63,26 +63,53 @@ export const InventoryProvider = ({ children }) => {
     }, []);
 
     const fetchSales = useCallback(async () => {
-        const { data: salesData } = await supabase.from('sales').select('*, sale_items(*)').order('created_at', { ascending: false }).limit(500);
-        if (salesData) {
-            const mappedSales = salesData.map(s => ({
-                id: s.id,
-                date: s.date,
-                total: Number(s.total),
-                items: s.items_count,
-                staffUserId: s.staff_user_id || null,
-                staffName: s.staff_name || 'Unknown',
-                details: s.sale_items.map(si => ({
-                    productId: si.product_id,
-                    name: si.product_name,
-                    quantity: si.quantity,
-                    price: Number(si.price)
-                })),
-                buyerDetails: s.buyer_details
-            }));
-            setSales(mappedSales);
-            setInvoices(mappedSales);
+        let allSales = [];
+        let from = 0;
+        const step = 999;
+        let hasMore = true;
+
+        while (hasMore) {
+            const { data: salesData, error } = await supabase
+                .from('sales')
+                .select('*, sale_items(*)')
+                .order('date', { ascending: false })
+                .order('id', { ascending: false })
+                .range(from, from + step);
+
+            if (error) {
+                console.error('Error fetching sales:', error);
+                break;
+            }
+
+            if (salesData && salesData.length > 0) {
+                allSales = [...allSales, ...salesData];
+                if (salesData.length <= step) {
+                    hasMore = false;
+                } else {
+                    from += step + 1;
+                }
+            } else {
+                hasMore = false;
+            }
         }
+
+        const mappedSales = allSales.map(s => ({
+            id: s.id,
+            date: s.date,
+            total: Number(s.total) || 0,
+            items: s.items_count ?? (s.sale_items?.length || 0),
+            staffUserId: s.staff_user_id || null,
+            staffName: s.staff_name || 'Unknown',
+            details: (s.sale_items || []).map(si => ({
+                productId: si.product_id,
+                name: si.product_name,
+                quantity: Number(si.quantity) || 0,
+                price: Number(si.price) || 0
+            })),
+            buyerDetails: s.buyer_details
+        }));
+        setSales(mappedSales);
+        setInvoices(mappedSales);
     }, []);
 
     const fetchSettings = useCallback(async () => {
@@ -135,6 +162,14 @@ export const InventoryProvider = ({ children }) => {
         
         fetchData();
         
+        let salesRefreshTimer = null;
+        const scheduleSalesRefresh = () => {
+            if (salesRefreshTimer) clearTimeout(salesRefreshTimer);
+            salesRefreshTimer = setTimeout(() => {
+                fetchSales();
+            }, 500);
+        };
+
         // Listen for realtime changes and apply incremental updates
         const channel = supabase.channel('schema-db-changes')
             .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'inventory' }, (payload) => {
@@ -163,12 +198,15 @@ export const InventoryProvider = ({ children }) => {
             .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'inventory' }, (payload) => {
                 setInventory(prev => prev.filter(i => i.id !== payload.old.id));
             })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, scheduleSalesRefresh)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'sale_items' }, scheduleSalesRefresh)
             .subscribe();
 
         return () => {
+            if (salesRefreshTimer) clearTimeout(salesRefreshTimer);
             supabase.removeChannel(channel);
         };
-    }, [fetchData, userId, authLoading]);
+    }, [fetchData, fetchSales, userId, authLoading]);
 
     const addProduct = async (product) => {
         const insertPayload = {

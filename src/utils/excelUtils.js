@@ -28,6 +28,113 @@ export const exportInventoryToExcel = (inventory) => {
 };
 
 /**
+ * Generates and downloads an Excel workbook (.xlsx) of sales for a staff member (or all staff).
+ * Includes two sheets: "Sales Summary" (per transaction) and "Items Sold" (per line item).
+ */
+export const exportStaffSalesToExcel = ({ staffName = 'All_Staff', sales = [], periodLabel = 'All Time' }) => {
+    const sortedSales = [...sales].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+    const summaryRows = sortedSales.map(sale => {
+        const d = new Date(sale.date);
+        const validDate = !Number.isNaN(d.getTime());
+        return {
+            'Sale #': sale.id,
+            'Date': validDate ? d.toLocaleDateString('en-GB') : '',
+            'Time': validDate ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '',
+            'Staff Member': sale.staffName || 'Unattributed',
+            'Customer': sale.buyerDetails?.name || 'Cash Customer',
+            'Customer Contact': sale.buyerDetails?.address || '',
+            'Items Count': Number(sale.items) || (sale.details?.length || 0),
+            'Total (₵)': Number((Number(sale.total) || 0).toFixed(2)),
+        };
+    });
+
+    const grandTotal = summaryRows.reduce((sum, row) => sum + (row['Total (₵)'] || 0), 0);
+    const totalLineItems = summaryRows.reduce((sum, row) => sum + (row['Items Count'] || 0), 0);
+
+    summaryRows.push({
+        'Sale #': '',
+        'Date': 'TOTAL',
+        'Time': '',
+        'Staff Member': `${sortedSales.length} transaction(s)`,
+        'Customer': '',
+        'Customer Contact': periodLabel,
+        'Items Count': totalLineItems,
+        'Total (₵)': Number(grandTotal.toFixed(2)),
+    });
+
+    const itemRows = [];
+    let totalUnits = 0;
+    let totalItemRevenue = 0;
+
+    sortedSales.forEach(sale => {
+        const d = new Date(sale.date);
+        const validDate = !Number.isNaN(d.getTime());
+        const dateStr = validDate ? d.toLocaleDateString('en-GB') : '';
+        (sale.details || []).forEach(item => {
+            const qty = Number(item.quantity) || 0;
+            const unitPrice = Number(item.price) || 0;
+            const subtotal = qty * unitPrice;
+            totalUnits += qty;
+            totalItemRevenue += subtotal;
+            itemRows.push({
+                'Sale #': sale.id,
+                'Date': dateStr,
+                'Staff Member': sale.staffName || 'Unattributed',
+                'Customer': sale.buyerDetails?.name || 'Cash Customer',
+                'Product': item.name || 'Unknown Item',
+                'Quantity': qty,
+                'Unit Price (₵)': Number(unitPrice.toFixed(2)),
+                'Subtotal (₵)': Number(subtotal.toFixed(2)),
+            });
+        });
+    });
+
+    itemRows.push({
+        'Sale #': '',
+        'Date': 'TOTAL',
+        'Staff Member': '',
+        'Customer': '',
+        'Product': periodLabel,
+        'Quantity': totalUnits,
+        'Unit Price (₵)': '',
+        'Subtotal (₵)': Number(totalItemRevenue.toFixed(2)),
+    });
+
+    const summarySheet = XLSX.utils.json_to_sheet(summaryRows);
+    summarySheet['!cols'] = [
+        { wch: 10 },
+        { wch: 13 },
+        { wch: 9 },
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 24 },
+        { wch: 12 },
+        { wch: 14 },
+    ];
+
+    const itemsSheet = XLSX.utils.json_to_sheet(itemRows);
+    itemsSheet['!cols'] = [
+        { wch: 10 },
+        { wch: 13 },
+        { wch: 22 },
+        { wch: 22 },
+        { wch: 30 },
+        { wch: 10 },
+        { wch: 15 },
+        { wch: 15 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, summarySheet, 'Sales Summary');
+    XLSX.utils.book_append_sheet(workbook, itemsSheet, 'Items Sold');
+
+    const safeStaff = String(staffName).replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'Staff';
+    const safePeriod = String(periodLabel).replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'All_Time';
+    XLSX.writeFile(workbook, `Sales_${safeStaff}_${safePeriod}.xlsx`);
+};
+
+/**
  * Generates and downloads an empty Excel template for importing inventory.
  */
 export const downloadImportTemplate = () => {
